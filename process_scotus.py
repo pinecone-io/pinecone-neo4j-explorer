@@ -18,7 +18,6 @@ load_dotenv()
 ###########################
 # Load Pinecone API key from environment variables
 pinecone_api_key = os.getenv('PINECONE_API_KEY')
-print(pinecone_api_key)
 
 # Initialize Pinecone client
 pc = Pinecone(api_key=pinecone_api_key)
