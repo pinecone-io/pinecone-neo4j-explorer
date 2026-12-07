@@ -39,7 +39,10 @@ describe("summarizeOpinions", () => {
 
     expect(result).toBe("short summary");
     expect(h.createMock).toHaveBeenCalledTimes(1);
-    const prompt = h.createMock.mock.calls[0][0].messages[0].content;
+    const messages = h.createMock.mock.calls[0][0].messages;
+    expect(messages[0].role).toBe("system");
+    const prompt = messages[1].content;
+    expect(messages[1].role).toBe("user");
     expect(prompt).toContain("opinion one");
     expect(prompt).toContain("opinion two");
     expect(prompt).toContain("What happened?");
@@ -57,7 +60,7 @@ describe("summarizeOpinions", () => {
 
     expect(result).toBe("final summary");
     expect(h.createMock).toHaveBeenCalledTimes(3);
-    const finalPrompt = h.createMock.mock.calls[2][0].messages[0].content;
+    const finalPrompt = h.createMock.mock.calls[2][0].messages[1].content;
     expect(finalPrompt).toContain("chunk summary 1");
     expect(finalPrompt).toContain("chunk summary 2");
   });
