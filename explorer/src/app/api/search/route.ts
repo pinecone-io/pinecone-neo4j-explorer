@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Pinecone, type ScoredPineconeRecord } from '@pinecone-database/pinecone';
-import neo4j from 'neo4j-driver';
+import { Pinecone, type Index, type ScoredPineconeRecord } from '@pinecone-database/pinecone';
+import neo4j, { type Driver } from 'neo4j-driver';
 import OpenAI from 'openai';
 import { summarizeOpinions } from '@/app/summarize';
 import type { MatchMetadata, Case, Opinion } from '@/types';
@@ -8,57 +8,71 @@ import { MongoClient } from 'mongodb';
 
 export const maxDuration = 900
 
-const { MONGODB_USERNAME, MONGODB_PASSWORD, MONGODB_HOST, MONGODB_DATABASE } = process.env;
-
-if (!MONGODB_USERNAME || !MONGODB_PASSWORD || !MONGODB_HOST || !MONGODB_DATABASE) {
-  throw new Error('Missing required environment variables for MongoDB connection');
-}
-
-const mongoUri = `mongodb+srv://${MONGODB_USERNAME}:${MONGODB_PASSWORD}@${MONGODB_HOST}/${MONGODB_DATABASE}?authSource=admin&replicaSet=db-mongo-graph-explorer`;
-
 let mongoClient: MongoClient;
 
 async function connectToMongoDB() {
   if (!mongoClient) {
+    const { MONGODB_USERNAME, MONGODB_PASSWORD, MONGODB_HOST, MONGODB_DATABASE } = process.env;
+
+    if (!MONGODB_USERNAME || !MONGODB_PASSWORD || !MONGODB_HOST || !MONGODB_DATABASE) {
+      throw new Error('Missing required environment variables for MongoDB connection');
+    }
+
+    const mongoUri = `mongodb+srv://${MONGODB_USERNAME}:${MONGODB_PASSWORD}@${MONGODB_HOST}/${MONGODB_DATABASE}?authSource=admin&replicaSet=db-mongo-graph-explorer`;
     mongoClient = new MongoClient(mongoUri, { tls: true });
     await mongoClient.connect();
   }
-  return mongoClient.db(MONGODB_DATABASE);
+  return mongoClient.db(process.env['MONGODB_DATABASE']);
 }
 
-const { NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD } = process.env;
-// return NextResponse.json({ data: { NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD } });
+let driver: Driver | undefined;
 
-if (!NEO4J_URI || !NEO4J_USERNAME || !NEO4J_PASSWORD) {
-  throw new Error('Missing required environment variables for Neo4j connection');
+function getDriver() {
+  if (!driver) {
+    const { NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD } = process.env;
+
+    if (!NEO4J_URI || !NEO4J_USERNAME || !NEO4J_PASSWORD) {
+      throw new Error('Missing required environment variables for Neo4j connection');
+    }
+
+    driver = neo4j.driver(NEO4J_URI, neo4j.auth.basic(NEO4J_USERNAME, NEO4J_PASSWORD));
+  }
+  return driver;
 }
 
- const driver = neo4j.driver(
-    NEO4J_URI!,
-    neo4j.auth.basic(NEO4J_USERNAME!, NEO4J_PASSWORD!)
-  );
+let openai: OpenAI | undefined;
 
+function getOpenAI() {
+  if (!openai) {
+    openai = new OpenAI({
+      apiKey: process.env['OPENAI_API_KEY'], // This is the default and can be omitted
+    });
+  }
+  return openai;
+}
 
+let index: Index<MatchMetadata> | undefined;
 
-const openai = new OpenAI({
-  apiKey: process.env['OPENAI_API_KEY'], // This is the default and can be omitted
-});
-const pc = new Pinecone();
-const index = pc.index<MatchMetadata>('scotus')
+function getIndex() {
+  if (!index) {
+    index = new Pinecone().index<MatchMetadata>('scotus');
+  }
+  return index;
+}
 
 
 export async function POST(req: NextRequest) {
   const documentStore = await connectToMongoDB();
-  const session = driver.session();
+  const session = getDriver().session();
 
   const { query } = await req.json();
-  const embedding = await openai.embeddings.create({
+  const embedding = await getOpenAI().embeddings.create({
     model: 'text-embedding-3-small',
     input: query,
   })
   console.log(embedding)
 
-  const { matches } = await index.query({
+  const { matches } = await getIndex().query({
     vector: embedding.data[0].embedding,
     topK: 20,
     includeMetadata: true,    
