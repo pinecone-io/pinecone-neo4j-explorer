@@ -4,9 +4,16 @@ import {
   decode,  
 } from 'gpt-tokenizer'
 
-const openai = new OpenAI({
-  apiKey: process.env['OPENAI_API_KEY'], // This is the default and can be omitted
-});
+let openai: OpenAI | undefined;
+
+function getOpenAI() {
+  if (!openai) {
+    openai = new OpenAI({
+      apiKey: process.env['OPENAI_API_KEY'], // This is the default and can be omitted
+    });
+  }
+  return openai;
+}
 
 const MAX_TOKENS = 128000
 
@@ -48,7 +55,7 @@ const summarize = async (text: string, question: string) => {
   ${text}
   </opinions>
   `
-  const summary = await openai.chat.completions.create({
+  const summary = await getOpenAI().chat.completions.create({
     model: 'gpt-4o',
     messages: [
       { role: "system", content: prompt,}
@@ -60,7 +67,7 @@ const summarize = async (text: string, question: string) => {
 
 
 const answer = async (text: string, query: string) => {
-  const summary = await openai.chat.completions.create({
+  const summary = await getOpenAI().chat.completions.create({
     model: 'gpt-4o',
     messages: [
       { role: "system", content: `Related the following text:\n\n${text} \n\nto this query ${query}.`,}
